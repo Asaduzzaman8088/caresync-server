@@ -18,7 +18,7 @@ import { hashPassword, verifyPassword } from '../../utils/password';
 import { toPrivateDoctor, type DoctorProfile } from '../doctors/doctor.serializer';
 import type { ForgotPasswordInput, LoginInput, RegisterInput } from './auth.validation';
 
-const MIN_PASSWORD_LENGTH_MESSAGE = 'Password must be at least 8 characters';
+const MIN_PASSWORD_LENGTH_MESSAGE = 'Password must be at least 6 characters';
 
 export interface PublicUser {
   id: string;
@@ -130,7 +130,7 @@ export async function register(input: RegisterInput): Promise<AuthResult> {
     email,
     passwordHash: await hashPassword(input.password),
     role: input.role ?? 'User',
-    image: null,
+    image: input.image?.trim() || null,
     phone: input.phone?.trim() || null,
     bio: null,
     googleId: null,
