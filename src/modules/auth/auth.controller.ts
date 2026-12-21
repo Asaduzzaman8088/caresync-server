@@ -77,7 +77,7 @@ export async function me(req: Request, res: Response): Promise<void> {
 export async function forgotPassword(req: Request, res: Response): Promise<void> {
   const result = await authService.forgotPassword(req.body);
   sendSuccess(res, {
-    message: 'If an account exists for that email, a password reset link has been created.',
+    message: 'If an account exists for that email, you will receive a password reset link.',
     ...(result.resetToken ? { resetToken: result.resetToken } : {}),
   });
 }

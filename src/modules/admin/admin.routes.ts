@@ -5,6 +5,7 @@ import { validateBody, validateQuery } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { verifyDoctorSchema } from '../doctors/doctors.validation';
 import { transactionQuerySchema } from '../payments/payments.validation';
+import { supportInboxRouter } from '../support/support.routes';
 import * as controller from './admin.controller';
 import {
   adminDoctorQuerySchema,
@@ -15,6 +16,7 @@ import {
 export const adminRouter = Router();
 
 adminRouter.use(authenticate, authorize('Admin'));
+adminRouter.use('/support-tickets', supportInboxRouter);
 
 adminRouter.get(
   '/users',

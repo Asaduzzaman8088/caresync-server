@@ -1,6 +1,6 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
@@ -9,7 +9,7 @@ import { paymentsWebhookHandler } from './modules/payments/payments.routes';
 import { apiRouter } from './routes';
 import { ApiError } from './utils/ApiError';
 
-export function createApp(): Express {
+export function createApp(prepareRequest?: RequestHandler): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -28,6 +28,8 @@ export function createApp(): Express {
       credentials: true,
     }),
   );
+
+  if (prepareRequest) app.use('/api', prepareRequest);
 
   app.post(
     '/api/payments/webhook',

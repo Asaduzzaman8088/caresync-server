@@ -264,11 +264,15 @@ export async function listSlots(
   query: SlotQuery,
   user?: AuthUser,
 ): Promise<SlotListResult> {
-  const filter: Filter<SlotDoc> = { startAt: { $gte: new Date() } };
+  const now = new Date();
+  const filter: Filter<SlotDoc> = { startAt: { $gte: now } };
   const isOperatorOrAdmin = user?.role === 'Operator' || user?.role === 'Admin';
 
   if (!isOperatorOrAdmin) {
-    filter.status = 'Available';
+    filter.$or = [
+      { status: 'Available' },
+      { status: 'Reserved', reservationExpiresAt: { $lt: now } },
+    ];
   } else if (query.status) {
     filter.status = query.status;
   }
@@ -311,7 +315,11 @@ export async function listSlots(
   const clinicMap = new Map(clinicDocs.map((clinic) => [clinic._id!.toHexString(), clinic]));
 
   return {
-    slots: docs.map((doc) => toSlotView(doc, clinicMap.get(doc.clinicId.toHexString()))),
+    slots: docs.map((doc) => {
+      const view = toSlotView(doc, clinicMap.get(doc.clinicId.toHexString()));
+      if (isOperatorOrAdmin || doc.status === 'Available') return view;
+      return { ...view, status: 'Available', appointmentId: null, reservationExpiresAt: null };
+    }),
     pagination: buildPaginationMeta(query.page, query.pageSize, total),
   };
 }

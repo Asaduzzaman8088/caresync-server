@@ -333,6 +333,11 @@ export async function me(userId: string): Promise<SessionResult> {
 export async function forgotPassword(
   input: ForgotPasswordInput,
 ): Promise<{ resetToken: string | null }> {
+  const { resendApiKey, emailFrom } = env;
+  if (env.isProduction && (!resendApiKey || !emailFrom)) {
+    throw ApiError.serviceUnavailable('PASSWORD_RESET_UNAVAILABLE', 'Password reset is temporarily unavailable');
+  }
+
   const email = normalizeEmail(input.email);
   const user = await users().findOne({ email });
 
@@ -342,7 +347,7 @@ export async function forgotPassword(
 
   const token = randomBytes(32).toString('hex');
   const now = new Date();
-  await resetTokens().insertOne({
+  const { insertedId } = await resetTokens().insertOne({
     userId: user._id!,
     tokenHash: hashToken(token),
     expiresAt: new Date(now.getTime() + 60 * 60 * 1000),
@@ -350,11 +355,32 @@ export async function forgotPassword(
     createdAt: now,
   });
 
-  if (!env.isProduction) {
-    console.info(`[dev] Password reset link: ${env.clientUrl}/reset-password?token=${token}`);
+  if (resendApiKey && emailFrom) {
+    const link = new URL('/reset-password', env.clientUrl);
+    link.searchParams.set('token', token);
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: emailFrom,
+          to: [user.email],
+          subject: 'Reset your CareSync password',
+          text: `Use this link within one hour to reset your CareSync password:\n${link}\n\nIf you did not request a reset, you can ignore this email.`,
+        }),
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!response.ok) {
+        await resetTokens().deleteOne({ _id: insertedId });
+        console.error('Password reset email rejected by Resend:', response.status);
+      }
+    } catch {
+      console.error('Password reset email delivery could not be confirmed');
+    }
+    return { resetToken: null };
   }
 
-  return { resetToken: env.isProduction ? null : token };
+  return { resetToken: token };
 }
 
 export async function resetPassword(token: string, password: string): Promise<void> {

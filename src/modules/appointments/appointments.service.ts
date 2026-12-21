@@ -301,9 +301,10 @@ export async function createAppointment(
 
   const existing = await appointments().findOne({ slotId: slot._id, active: true });
   if (existing) {
+    const expiresAt = (slot.appointmentId?.equals(existing._id) && slot.reservationExpiresAt)
+      || addMinutes(existing.createdAt, env.slotReservationMinutes);
     const reservationExpired =
-      existing.status === 'Pending' &&
-      (slot.reservationExpiresAt === null || slot.reservationExpiresAt.getTime() <= Date.now());
+      existing.status === 'Pending' && expiresAt.getTime() <= Date.now();
     if (reservationExpired) {
       await expirePendingAppointment(existing, 'Reservation expired before payment');
     } else {
@@ -733,6 +734,7 @@ export async function markAppointmentPaid(
     { returnDocument: 'after' },
   );
 
+  if (!updated) return appointments().findOne({ _id: appointmentId });
   await markSlotBooked(appointment.slotId, appointmentId);
   if (appointment.transactionId) {
     await transactions().updateOne(
@@ -741,7 +743,7 @@ export async function markAppointmentPaid(
     );
   }
 
-  return updated ?? appointment;
+  return updated;
 }
 
 export async function failAppointmentPayment(
@@ -790,7 +792,7 @@ export async function failAppointmentPayment(
 async function expirePendingAppointment(
   appointment: AppointmentDoc,
   reason: string,
-): Promise<void> {
+): Promise<boolean> {
   const now = new Date();
   const updated = await appointments().findOneAndUpdate(
     { _id: appointment._id, active: true, status: 'Pending' },
@@ -805,7 +807,7 @@ async function expirePendingAppointment(
     },
   );
 
-  if (!updated) return;
+  if (!updated) return false;
 
   if (appointment.transactionId) {
     await transactions().updateOne(
@@ -814,6 +816,7 @@ async function expirePendingAppointment(
     );
   }
   await releaseSlot(appointment.slotId, appointment._id!);
+  return true;
 }
 
 export async function sweepExpiredReservations(): Promise<number> {
@@ -828,8 +831,11 @@ export async function sweepExpiredReservations(): Promise<number> {
   for (const slot of expiredSlots) {
     if (slot.appointmentId) {
       const appointment = await appointments().findOne({ _id: slot.appointmentId });
-      if (appointment && appointment.status === 'Pending') {
-        await expirePendingAppointment(appointment, 'Reservation expired before payment');
+      if (appointment?.active) {
+        if (appointment.status === 'Pending' && await expirePendingAppointment(appointment, 'Reservation expired before payment')) {
+          processed++;
+        }
+        continue;
       }
     }
 
@@ -838,7 +844,7 @@ export async function sweepExpiredReservations(): Promise<number> {
         _id: slot._id,
         status: 'Reserved',
         reservationExpiresAt: { $lt: now },
-        ...(slot.appointmentId ? { appointmentId: slot.appointmentId } : {}),
+        appointmentId: slot.appointmentId ?? null,
       },
       {
         $set: {
@@ -860,8 +866,7 @@ export async function sweepExpiredReservations(): Promise<number> {
     .toArray();
 
   for (const appointment of staleAppointments) {
-    await expirePendingAppointment(appointment, 'Reservation expired before payment');
-    processed++;
+    if (await expirePendingAppointment(appointment, 'Reservation expired before payment')) processed++;
   }
 
   return processed;

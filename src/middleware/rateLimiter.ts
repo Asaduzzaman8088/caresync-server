@@ -31,3 +31,4 @@ export const generalRateLimiter = createLimiter({ windowMs: FIFTEEN_MINUTES, lim
 export const authRateLimiter = createLimiter({ windowMs: FIFTEEN_MINUTES, limit: 30 });
 export const aiRateLimiter = createLimiter({ windowMs: FIFTEEN_MINUTES, limit: 20 });
 export const paymentRateLimiter = createLimiter({ windowMs: FIFTEEN_MINUTES, limit: 40 });
+export const supportRateLimiter = createLimiter({ windowMs: FIFTEEN_MINUTES, limit: 5 });

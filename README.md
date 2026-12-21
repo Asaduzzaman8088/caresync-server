@@ -6,7 +6,7 @@ Express + TypeScript + MongoDB backend for **CareSync**, a telehealth appointmen
 
 - Node.js 20+, TypeScript, Express 5
 - MongoDB (official `mongodb` driver — no Mongoose)
-- Zod validation, JWT auth (in-memory access token + rotating httpOnly refresh cookie)
+- Zod validation, access JWTs, and rotating httpOnly refresh cookies
 - Stripe Checkout (test mode) with verified, idempotent webhooks
 - Google Gemini (`@google/genai`) for informational symptom triage
 - Google Identity Services for Google login, ImgBB for avatar uploads
@@ -92,6 +92,10 @@ GEMINI_MODEL=gemini-2.5-flash
 
 IMGBB_API_KEY=
 
+RESEND_API_KEY=
+EMAIL_FROM=
+CRON_SECRET=
+
 BCRYPT_ROUNDS=12
 SLOT_RESERVATION_MINUTES=15
 
@@ -101,6 +105,8 @@ ALLOW_DEMO_SEED=false
 ```
 
 - `CORS_ORIGINS` is an optional comma-separated allowlist in addition to `CLIENT_URL`.
+- Set `RESEND_API_KEY` and `EMAIL_FROM` to send password reset links. `EMAIL_FROM` must use a sender verified in Resend. In local development without those settings, the reset form can use the development token returned by the API.
+- Set `CRON_SECRET` (at least 16 characters) on Vercel. The daily reservation cleanup runs at 03:00 UTC. Public availability also includes expired holds, which the booking service reclaims when a patient books. The standalone API runs a sweep every minute.
 - `STRIPE_SUCCESS_URL` should point to your client, e.g. `http://localhost:3000/payment/success?session_id={CHECKOUT_SESSION_ID}`. `STRIPE_CANCEL_URL` e.g. `http://localhost:3000/payment/cancel`.
 
 ## Installation
@@ -122,6 +128,7 @@ Base URL: `/api`. Successful responses use `{ success: true, data: ... }`; error
 Auth: send `Authorization: Bearer <accessToken>` for protected routes. Refresh token is set as an httpOnly cookie by login/register/google and rotated by `/auth/refresh`.
 
 - **Health**: `GET /health`
+- **Support**: `POST /support/tickets` accepts a name, email, subject, and message. Administrators read tickets via `GET /admin/support-tickets` or the Support tab in the dashboard.
 - **Auth**: `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/forgot-password`, `POST /auth/reset-password`
 - **Users**: `GET /users/profile`, `PATCH /users/profile`, `PATCH /users/password`, `POST /users/avatar` (multipart field `image`, uploaded to ImgBB server-side)
 - **Departments**: `GET /departments`, `GET /departments/:id`, `POST /departments` (Admin), `PATCH /departments/:id` (Admin), `DELETE /departments/:id` (Admin)

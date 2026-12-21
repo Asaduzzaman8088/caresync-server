@@ -14,6 +14,7 @@ export const COLLECTIONS = {
   refreshTokens: 'refresh_tokens',
   stripeEvents: 'stripe_events',
   passwordResetTokens: 'password_reset_tokens',
+  supportTickets: 'support_tickets',
 } as const;
 
 export async function ensureIndexes(db: Db): Promise<void> {
@@ -155,5 +156,7 @@ export async function ensureIndexes(db: Db): Promise<void> {
         expireAfterSeconds: 0,
       },
     ]),
+
+    db.collection(COLLECTIONS.supportTickets).createIndex({ createdAt: -1, _id: -1 }),
   ]);
 }
