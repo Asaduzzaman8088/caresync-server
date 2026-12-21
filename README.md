@@ -78,8 +78,6 @@ JWT_REFRESH_EXPIRES_IN=7d
 COOKIE_DOMAIN=
 
 GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-GOOGLE_CALLBACK_URL=
 
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
@@ -105,6 +103,7 @@ ALLOW_DEMO_SEED=false
 ```
 
 - `CORS_ORIGINS` is an optional comma-separated allowlist in addition to `CLIENT_URL`.
+- Set `GOOGLE_CLIENT_ID` to the Google Identity Services Web client ID also used by the frontend. The frontend receives the ID token in a JavaScript callback, and the server verifies it against this client ID.
 - Set `RESEND_API_KEY` and `EMAIL_FROM` to send password reset links. `EMAIL_FROM` must use a sender verified in Resend. In local development without those settings, the reset form can use the development token returned by the API.
 - Set `CRON_SECRET` (at least 16 characters) on Vercel. The daily reservation cleanup runs at 03:00 UTC. Public availability also includes expired holds, which the booking service reclaims when a patient books. The standalone API runs a sweep every minute.
 - `STRIPE_SUCCESS_URL` should point to your client, e.g. `http://localhost:3000/payment/success?session_id={CHECKOUT_SESSION_ID}`. `STRIPE_CANCEL_URL` e.g. `http://localhost:3000/payment/cancel`.
@@ -129,7 +128,7 @@ Auth: send `Authorization: Bearer <accessToken>` for protected routes. Refresh t
 
 - **Health**: `GET /health`
 - **Support**: `POST /support/tickets` accepts a name, email, subject, and message. Administrators read tickets via `GET /admin/support-tickets` or the Support tab in the dashboard.
-- **Auth**: `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/forgot-password`, `POST /auth/reset-password`
+- **Auth**: `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `POST /auth/google/link` (authenticated), `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/forgot-password`, `POST /auth/reset-password`
 - **Users**: `GET /users/profile`, `PATCH /users/profile`, `PATCH /users/password`, `POST /users/avatar` (multipart field `image`, uploaded to ImgBB server-side)
 - **Departments**: `GET /departments`, `GET /departments/:id`, `POST /departments` (Admin), `PATCH /departments/:id` (Admin), `DELETE /departments/:id` (Admin)
 - **Clinics**: `GET /clinics`, `GET /clinics/:id`, `POST /clinics` (Admin), `PATCH /clinics/:id` (Admin), `DELETE /clinics/:id` (Admin)

@@ -22,7 +22,7 @@ export const loginSchema = z.object({
 });
 
 export const googleSchema = z.object({
-  credential: z.string().min(10, 'Google credential is required'),
+  credential: z.string().min(10, 'Google credential is required').max(8192),
 });
 
 export const refreshSchema = z

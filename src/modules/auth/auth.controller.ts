@@ -48,6 +48,11 @@ export async function google(req: Request, res: Response): Promise<void> {
   sendSuccess(res, { user: result.user, accessToken: result.accessToken });
 }
 
+export async function linkGoogle(req: Request, res: Response): Promise<void> {
+  const user = await authService.linkGoogleAccount(req.user!.id, req.body.credential);
+  sendSuccess(res, { user });
+}
+
 export async function refresh(req: Request, res: Response): Promise<void> {
   const token = refreshTokenFrom(req);
   if (!token) {

@@ -26,8 +26,6 @@ const schema = z.object({
   COOKIE_DOMAIN: optionalString,
 
   GOOGLE_CLIENT_ID: optionalString,
-  GOOGLE_CLIENT_SECRET: optionalString,
-  GOOGLE_CALLBACK_URL: optionalUrl,
 
   STRIPE_SECRET_KEY: optionalString,
   STRIPE_WEBHOOK_SECRET: optionalString,
@@ -93,8 +91,6 @@ export const env = {
   refreshTokenTtl: raw.JWT_REFRESH_EXPIRES_IN,
   cookieDomain: raw.COOKIE_DOMAIN,
   googleClientId: raw.GOOGLE_CLIENT_ID,
-  googleClientSecret: raw.GOOGLE_CLIENT_SECRET,
-  googleCallbackUrl: raw.GOOGLE_CALLBACK_URL,
   stripeSecretKey: raw.STRIPE_SECRET_KEY,
   stripeWebhookSecret: raw.STRIPE_WEBHOOK_SECRET,
   stripeCurrency: raw.STRIPE_CURRENCY,

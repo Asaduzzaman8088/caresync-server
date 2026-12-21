@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
-import { ObjectId, type WithId } from 'mongodb';
+import { MongoServerError, ObjectId, type WithId } from 'mongodb';
 import { getCollection } from '../../config/db';
 import { env } from '../../config/env';
 import { COLLECTIONS } from '../../config/indexes';
@@ -19,6 +19,7 @@ import { toPrivateDoctor, type DoctorProfile } from '../doctors/doctor.serialize
 import type { ForgotPasswordInput, LoginInput, RegisterInput } from './auth.validation';
 
 const MIN_PASSWORD_LENGTH_MESSAGE = 'Password must be at least 6 characters';
+const googleClient = new OAuth2Client();
 
 export interface PublicUser {
   id: string;
@@ -29,6 +30,7 @@ export interface PublicUser {
   phone: string | null;
   bio: string | null;
   isActive: boolean;
+  googleConnected: boolean;
   createdAt: Date;
 }
 
@@ -53,6 +55,7 @@ export function toPublicUser(user: UserDoc): PublicUser {
     phone: user.phone,
     bio: user.bio,
     isActive: user.isActive,
+    googleConnected: Boolean(user.googleId),
     createdAt: user.createdAt,
   };
 }
@@ -184,18 +187,17 @@ export async function login(input: LoginInput): Promise<AuthResult> {
   return { user: toPublicUser(user), ...tokens };
 }
 
-export async function googleLogin(credential: string): Promise<AuthResult> {
+async function verifyGoogleCredential(credential: string) {
   if (!env.googleClientId) {
     throw ApiError.serviceUnavailable(
       'GOOGLE_NOT_CONFIGURED',
-      'Google sign-in is not configured. Add GOOGLE_CLIENT_ID to the server environment.',
+      'Google sign-in is temporarily unavailable',
     );
   }
 
-  const client = new OAuth2Client(env.googleClientId);
   let payload;
   try {
-    const ticket = await client.verifyIdToken({
+    const ticket = await googleClient.verifyIdToken({
       idToken: credential,
       audience: env.googleClientId,
     });
@@ -208,55 +210,72 @@ export async function googleLogin(credential: string): Promise<AuthResult> {
     throw new ApiError(401, 'INVALID_GOOGLE_TOKEN', 'Google account email is not verified');
   }
 
-  const email = normalizeEmail(payload.email);
+  return { sub: payload.sub, email: normalizeEmail(payload.email), name: payload.name, picture: payload.picture };
+}
+
+export async function googleLogin(credential: string): Promise<AuthResult> {
+  const { sub, email, name, picture } = await verifyGoogleCredential(credential);
   const now = new Date();
-  let user: WithId<UserDoc> | null = await users().findOne({ googleId: payload.sub });
-  if (!user) {
-    user = await users().findOne({ email });
-  }
-
-  if (user) {
-    if (!user.isActive) {
-      throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been deactivated');
-    }
-    const update: Partial<UserDoc> = { updatedAt: now };
-    if (!user.googleId) update.googleId = payload.sub;
-    if (!user.image && payload.picture) update.image = payload.picture;
-    await users().updateOne({ _id: user._id }, { $set: update });
-    user = { ...user, ...update };
-  } else {
-    const newUser: UserDoc = {
-      name: payload.name?.trim() || email.split('@')[0] || 'CareSync user',
-      email,
-      passwordHash: null,
-      role: 'User',
-      image: payload.picture ?? null,
-      phone: null,
-      bio: null,
-      googleId: payload.sub,
-      isActive: true,
-      createdAt: now,
-      updatedAt: now,
-    };
-    try {
-      const inserted = await users().insertOne(newUser);
-      user = { ...newUser, _id: inserted.insertedId };
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && (error as { code?: number }).code === 11000) {
-        user = await users().findOne({ email });
-        if (!user) throw error;
-      } else {
-        throw error;
-      }
-    }
+  const newUser: UserDoc = {
+    name: (name?.trim() || email.split('@')[0] || 'CareSync user').slice(0, 100),
+    email,
+    passwordHash: null,
+    role: 'User',
+    image: picture ?? null,
+    phone: null,
+    bio: null,
+    googleId: sub,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  let user: WithId<UserDoc> | null;
+  try {
+    user = await users().findOneAndUpdate(
+      { googleId: sub },
+      { $setOnInsert: newUser },
+      { upsert: true, returnDocument: 'after' },
+    );
+  } catch (error) {
+    if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
+    user = await users().findOne({ googleId: sub });
   }
 
   if (!user) {
-    throw new ApiError(401, 'INVALID_GOOGLE_TOKEN', 'Unable to sign in with Google');
+    throw ApiError.conflict('GOOGLE_LINK_REQUIRED', 'Sign in with your CareSync password, then connect Google in Profile settings.');
+  }
+
+  if (!user.isActive) {
+    throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been deactivated');
   }
 
   const tokens = await issueTokens(user);
   return { user: toPublicUser(user), ...tokens };
+}
+
+export async function linkGoogleAccount(userId: string, credential: string): Promise<PublicUser> {
+  const { sub, email } = await verifyGoogleCredential(credential);
+  const _id = new ObjectId(userId);
+  const user = await users().findOne({ _id, isActive: true });
+  if (!user) throw ApiError.unauthorized();
+  if (user.email !== email) {
+    throw ApiError.badRequest('Choose a Google account with the same email address as your CareSync account.');
+  }
+
+  const alreadyLinked = ApiError.conflict('GOOGLE_ALREADY_LINKED', 'A different account is already connected to this Google sign-in.');
+  const now = new Date();
+  try {
+    const linked = await users().findOneAndUpdate(
+      { _id, email, isActive: true, googleId: { $in: [null, sub] } },
+      { $set: { googleId: sub, updatedAt: now } },
+      { returnDocument: 'after' },
+    );
+    if (!linked) throw alreadyLinked;
+    return toPublicUser(linked);
+  } catch (error) {
+    if (error instanceof MongoServerError && error.code === 11000) throw alreadyLinked;
+    throw error;
+  }
 }
 
 export async function refresh(
