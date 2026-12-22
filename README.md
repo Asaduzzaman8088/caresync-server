@@ -206,4 +206,4 @@ Demo data is only seeded when `ALLOW_DEMO_SEED=true` (`npm run seed`). Demo acco
 - Doctor 1: `doctor1@caresync.test`
 - Doctor 2: `doctor2@caresync.test`
 
-The live assignment sandbox uses the same demo patient and specialist credentials listed above. The admin email is `admin@caresync.test`; its password is provided privately to evaluators. Create a local Admin with `npm run create-admin` using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Demo seeding is for assessment and test databases only, never a real medical service.
+The live assignment sandbox uses the same demo patient and specialist credentials listed above. The admin email is `admin@caresync.test`; its password is provided privately to evaluators. For a reproducible **local-only** admin account, set `ADMIN_EMAIL=admin@caresync.test` and `ADMIN_PASSWORD=LocalAdmin@12345` in a local test database environment, then run `npm run create-admin`. Demo seeding is for assessment and test databases only, never a real medical service.
