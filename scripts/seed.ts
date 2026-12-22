@@ -8,7 +8,7 @@ import type {
   SlotDoc,
   UserDoc,
 } from '../src/types/domain';
-import { combineDateTime, normalizeEmail } from '../src/utils/helpers';
+import { combineDateTime, normalizeEmail, occupiedSlotMinutes } from '../src/utils/helpers';
 import { hashPassword } from '../src/utils/password';
 
 const DEPARTMENTS: Array<{
@@ -322,6 +322,7 @@ async function seedDemoData(): Promise<void> {
               endTime,
               startAt,
               endAt,
+              occupiedMinutes: occupiedSlotMinutes(startAt, endAt),
               consultationFee: doctor.consultationFee,
               consultationMode: times.indexOf(startTime) % 2 === 0 ? 'In-Person' : 'Online',
               status: 'Available',

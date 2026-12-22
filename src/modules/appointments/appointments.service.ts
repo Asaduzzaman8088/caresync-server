@@ -382,7 +382,7 @@ export async function createAppointment(
   }
 
   try {
-    await reserveSlotForAppointment(slot._id!, patientId, appointmentId);
+    await reserveSlotForAppointment(slot, patientId, appointmentId);
   } catch (error) {
     await appointments().deleteOne({ _id: appointmentId });
     throw error;

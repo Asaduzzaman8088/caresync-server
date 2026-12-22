@@ -76,6 +76,7 @@ export async function ensureIndexes(db: Db): Promise<void> {
       },
       { key: { doctorId: 1, date: 1, status: 1 }, name: 'slots_doctor_date_status' },
       { key: { doctorId: 1, date: 1, startTime: 1 }, name: 'slots_doctor_unique_start', unique: true },
+      { key: { doctorId: 1, occupiedMinutes: 1 }, name: 'slots_doctor_unique_minute', unique: true, partialFilterExpression: { occupiedMinutes: { $exists: true } } },
       { key: { status: 1, reservationExpiresAt: 1 }, name: 'slots_reservation_sweep' },
       { key: { startAt: 1, endAt: 1 }, name: 'slots_interval' },
     ]),

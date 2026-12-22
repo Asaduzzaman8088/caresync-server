@@ -9,7 +9,7 @@ import type {
   SlotDoc,
 } from '../../types/domain';
 import { ApiError } from '../../utils/ApiError';
-import { addMinutes, buildPaginationMeta, combineDateTime } from '../../utils/helpers';
+import { addMinutes, buildPaginationMeta, combineDateTime, occupiedSlotMinutes } from '../../utils/helpers';
 import type { CreateSlotInput, SlotQuery, UpdateSlotInput } from './slots.validation';
 
 export interface SlotClinicSummary {
@@ -168,6 +168,7 @@ export async function createSlot(user: AuthUser, input: CreateSlotInput): Promis
     endTime: input.endTime,
     startAt,
     endAt,
+    occupiedMinutes: occupiedSlotMinutes(startAt, endAt),
     consultationFee: fee,
     consultationMode: input.consultationMode,
     status: 'Available',
@@ -183,7 +184,7 @@ export async function createSlot(user: AuthUser, input: CreateSlotInput): Promis
     return toSlotView({ ...doc, _id: result.insertedId }, clinic);
   } catch (error) {
     if (error instanceof Error && 'code' in error && (error as { code?: number }).code === 11000) {
-      throw new ApiError(409, 'SLOT_EXISTS', 'A slot with this start time already exists');
+      throw new ApiError(409, 'SLOT_OVERLAP', 'This slot overlaps with an existing slot for the doctor');
     }
     throw error;
   }
@@ -239,10 +240,19 @@ export async function updateSlot(
   update.endTime = endTime;
   update.startAt = startAt;
   update.endAt = endAt;
+  update.occupiedMinutes = occupiedSlotMinutes(startAt, endAt);
   if (input.consultationFee !== undefined) update.consultationFee = input.consultationFee;
   if (input.consultationMode !== undefined) update.consultationMode = input.consultationMode;
 
-  const modified = await slots().updateOne({ _id: existing._id, status: 'Available', updatedAt: existing.updatedAt }, { $set: update });
+  let modified;
+  try {
+    modified = await slots().updateOne({ _id: existing._id, status: 'Available', updatedAt: existing.updatedAt }, { $set: update });
+  } catch (error) {
+    if (error instanceof Error && (error as { code?: number }).code === 11000) {
+      throw new ApiError(409, 'SLOT_OVERLAP', 'This slot overlaps with an existing slot for the doctor');
+    }
+    throw error;
+  }
   if (!modified.matchedCount) throw new ApiError(409, 'SLOT_NOT_EDITABLE', 'The slot changed or was reserved. Refresh and try again.');
 
   const resolvedClinic =
@@ -337,7 +347,7 @@ export async function listSlots(
 }
 
 export async function reserveSlotForAppointment(
-  slotId: ObjectId,
+  expectedSlot: SlotDoc,
   patientId: ObjectId,
   appointmentId: ObjectId,
 ): Promise<SlotDoc> {
@@ -345,7 +355,13 @@ export async function reserveSlotForAppointment(
   const reservationExpiresAt = addMinutes(now, env.slotReservationMinutes);
   const slot = await slots().findOneAndUpdate(
     {
-      _id: slotId,
+      _id: expectedSlot._id,
+      doctorId: expectedSlot.doctorId,
+      clinicId: expectedSlot.clinicId,
+      startAt: expectedSlot.startAt,
+      endAt: expectedSlot.endAt,
+      consultationFee: expectedSlot.consultationFee,
+      consultationMode: expectedSlot.consultationMode,
       $or: [
         { status: 'Available' },
         { status: 'Reserved', reservationExpiresAt: { $lt: now } },

@@ -98,6 +98,15 @@ describe('Doctors, slots, and appointments', () => {
     expect(mine.body.data.slots).toHaveLength(1);
   });
 
+  it('atomically rejects overlapping slot creation across concurrent requests', async () => {
+    const doctor = await createApprovedDoctor(app, admin, catalog);
+    const date = futureDate(5);
+    const candidates = [{ startTime: '10:00', endTime: '10:30' }, { startTime: '10:15', endTime: '10:45' }];
+    const responses = await Promise.all(candidates.map((candidate) => request(app).post('/api/slots').set(authHeader(doctor.user)).send({ ...candidate, clinicId: catalog.clinicId, date })));
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    expect(responses.find((response) => response.status === 409)?.body.error.code).toBe('SLOT_OVERLAP');
+  });
+
   it('books a free slot, completes the visit, and supports prescriptions and reviews', async () => {
     const doctor = await createApprovedDoctor(app, admin, catalog, { consultationFee: 2000 });
     const slot = await createSlot(app, doctor, catalog, {

@@ -22,6 +22,12 @@ export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+export function occupiedSlotMinutes(startAt: Date, endAt: Date): number[] {
+  const start = Math.floor(startAt.getTime() / 60_000);
+  const end = Math.floor(endAt.getTime() / 60_000);
+  return Array.from({ length: end - start }, (_, index) => start + index);
+}
+
 function firstValue(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
   if (Array.isArray(value) && typeof value[0] === 'string') return value[0];

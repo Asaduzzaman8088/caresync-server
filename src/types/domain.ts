@@ -102,6 +102,7 @@ export interface SlotDoc {
   endTime: string;
   startAt: Date;
   endAt: Date;
+  occupiedMinutes?: number[];
   consultationFee: number;
   consultationMode: ConsultationMode;
   status: SlotStatus;
