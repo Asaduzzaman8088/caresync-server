@@ -33,6 +33,7 @@ export async function createConsultationCheckoutSession(
 
   return stripe.checkout.sessions.create({
     mode: 'payment',
+    adaptive_pricing: { enabled: false },
     payment_method_types: ['card'],
     customer_email: params.patientEmail,
     client_reference_id: params.appointmentId,
