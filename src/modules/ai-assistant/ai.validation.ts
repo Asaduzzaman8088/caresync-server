@@ -18,6 +18,13 @@ export const symptomCheckerSchema = z.object({
   history: z.array(historyEntrySchema).max(10).optional(),
 });
 
+export const chatSchema = symptomCheckerSchema.extend({
+  symptoms: z.string().trim().min(1, 'Enter a message').max(2000),
+}).refine((input) => Boolean(input.history?.length) || input.symptoms.length >= 10, {
+  path: ['symptoms'],
+  message: 'Describe your symptoms in at least 10 characters to start a conversation',
+});
+
 export const aiAnalysisSchema = z.object({
   summary: z.string().trim().min(1),
   possibleConditions: z.array(z.string()).max(12).default([]),

@@ -24,7 +24,11 @@ const mocks = vi.hoisted(() => {
       url: `https://checkout.stripe.test/session/${sessionCounter}`,
     };
   });
-  const sessionsRetrieve = vi.fn(async () => ({ status: 'expired', url: null }));
+  const sessionsRetrieve = vi.fn(async (id: string): Promise<Record<string, unknown>> => ({
+    id,
+    status: 'open',
+    url: `https://checkout.stripe.test/session/${id.replace('cs_test_', '')}`,
+  }));
   const refundsCreate = vi.fn(async () => ({ id: 're_test_1' }));
   const constructEvent = vi.fn();
   const chargesRetrieve = vi.fn(async () => ({ receipt_url: 'https://receipt.test/1' }));
@@ -104,6 +108,8 @@ describe('Payments API', () => {
     app = createApp();
     mocks.constructEvent.mockReset();
     mocks.refundsCreate.mockClear();
+    mocks.sessionsRetrieve.mockClear();
+    mocks.createSession.mockClear();
     admin = await createAdmin(app);
     catalog = await seedCatalog(app, admin);
     doctor = await createApprovedDoctor(app, admin, catalog, { consultationFee: 5000 });
@@ -155,13 +161,14 @@ describe('Payments API', () => {
       .set(authHeader(patient))
       .send({ appointmentId: appointment.id });
     expect(retryCheckout.status).toBe(201);
-    expect(retryCheckout.body.data.checkoutUrl).toContain('https://checkout.stripe.test/');
+    expect(retryCheckout.body.data.checkoutUrl).toBe(booking.body.data.checkoutUrl);
+    expect(mocks.createSession).toHaveBeenCalledOnce();
 
     const event = paidCheckoutEvent({
       eventId: 'evt_paid_1',
       appointmentId: appointment.id,
       paymentIntentId: 'pi_paid_1',
-      sessionId: 'cs_test_2',
+      sessionId: `cs_test_${booking.body.data.checkoutUrl.split('/').pop()}`,
     });
     mocks.constructEvent.mockReturnValueOnce(event);
     const webhook = await webhookEvent(event);
@@ -213,6 +220,36 @@ describe('Payments API', () => {
       .get('/api/analytics/operator')
       .set(authHeader(doctor.user));
     expect(operatorAnalytics.body.data.analytics.totals.totalEarnings).toBe(5000);
+  });
+
+  it('synchronizes a paid checkout on retry without creating another session and stores the receipt', async () => {
+    const slot = await createSlot(app, doctor, catalog, { startTime: '12:00', consultationFee: 5000 });
+    const patient = await registerUser(app);
+    const appointment = await bookSlot(patient, slot.id);
+    const session = {
+      id: 'cs_test_paid_retry',
+      status: 'complete',
+      payment_status: 'paid',
+      payment_intent: {
+        id: 'pi_paid_retry',
+        latest_charge: { receipt_url: 'https://receipt.test/paid-retry' },
+      },
+      metadata: { appointmentId: appointment.id },
+      payment_method_types: ['card'],
+    };
+    mocks.sessionsRetrieve.mockResolvedValueOnce(session).mockResolvedValueOnce(session);
+
+    const retry = await request(app).post('/api/payments/create-checkout-session')
+      .set(authHeader(patient)).send({ appointmentId: appointment.id });
+
+    expect(retry.status).toBe(409);
+    expect(retry.body.error.code).toBe('ALREADY_PAID');
+    expect(mocks.createSession).toHaveBeenCalledOnce();
+    const history = await request(app).get('/api/payments/history').set(authHeader(patient));
+    expect(history.body.data.transactions[0]).toMatchObject({
+      paymentStatus: 'Paid',
+      receiptUrl: 'https://receipt.test/paid-retry',
+    });
   });
 
   it('fails the appointment and releases the slot when payment fails', async () => {

@@ -90,4 +90,21 @@ describe('AI symptom checker', () => {
     expect(invalid.body.error.code).toBe('VALIDATION_ERROR');
     expect(mocks.generateContent).not.toHaveBeenCalled();
   });
+
+  it('allows a short chat follow-up when conversation context is supplied', async () => {
+    const initial = await request(app).post('/api/ai/chat').set(authHeader(patient)).send({ symptoms: 'Why?' });
+    expect(initial.status).toBe(400);
+    mocks.generateContent.mockResolvedValueOnce({ text: JSON.stringify({
+      summary: 'A medical professional can evaluate your symptoms and medical history.',
+      urgency: 'Routine',
+    }) });
+    const reply = await request(app).post('/api/ai/chat').set(authHeader(patient)).send({
+      symptoms: 'Why?',
+      history: [{ role: 'assistant', content: 'Consider discussing these symptoms with a clinician.' }],
+    });
+    expect(reply.status).toBe(200);
+    expect(mocks.generateContent).toHaveBeenCalledWith(expect.objectContaining({
+      contents: expect.stringContaining('Earlier conversation context'),
+    }));
+  });
 });

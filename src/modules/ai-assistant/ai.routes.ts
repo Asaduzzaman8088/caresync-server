@@ -4,7 +4,7 @@ import { aiRateLimiter } from '../../middleware/rateLimiter';
 import { validateBody } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as controller from './ai.controller';
-import { symptomCheckerSchema } from './ai.validation';
+import { chatSchema, symptomCheckerSchema } from './ai.validation';
 
 export const aiRouter = Router();
 
@@ -19,6 +19,6 @@ aiRouter.post(
   '/chat',
   authenticate,
   aiRateLimiter,
-  validateBody(symptomCheckerSchema),
+  validateBody(chatSchema),
   asyncHandler(controller.symptomChecker),
 );

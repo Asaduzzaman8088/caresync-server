@@ -53,5 +53,5 @@ export async function createConsultationCheckoutSession(
     payment_intent_data: { metadata },
     success_url: successUrl,
     cancel_url: cancelUrl,
-  });
+  }, { idempotencyKey: `caresync_checkout_${params.transactionId}` });
 }

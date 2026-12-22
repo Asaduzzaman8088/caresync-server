@@ -191,16 +191,27 @@ export async function createCheckoutSession(
   }
 
   if (transaction.stripeSessionId) {
+    let existingSession: Stripe.Checkout.Session;
     try {
-      const existingSession = await stripe.checkout.sessions.retrieve(
+      existingSession = await stripe.checkout.sessions.retrieve(
         transaction.stripeSessionId,
       );
-      if (existingSession.status === 'open' && existingSession.url) {
-        return { checkoutUrl: existingSession.url };
-      }
     } catch {
-      // Session no longer retrievable; create a fresh one below.
+      throw new ApiError(502, 'PAYMENT_SESSION_UNAVAILABLE', 'Unable to verify the existing checkout session. Please try again.');
     }
+
+    if (existingSession.payment_status === 'paid') {
+      await getCheckoutSessionStatus(user, existingSession.id);
+      throw ApiError.conflict('ALREADY_PAID', 'This appointment is already paid. View your appointments for the updated status.');
+    }
+    if (existingSession.status === 'expired') {
+      await handleCheckoutExpired(existingSession);
+      throw ApiError.conflict('RESERVATION_EXPIRED', 'This checkout session has expired. Please book another slot.');
+    }
+    if (existingSession.status === 'open' && existingSession.url) {
+      return { checkoutUrl: existingSession.url };
+    }
+    throw ApiError.conflict('PAYMENT_PROCESSING', 'This checkout session is being processed. Please check your appointment status shortly.');
   }
 
   try {
@@ -340,7 +351,7 @@ export async function getCheckoutSessionStatus(
   const stripe = getStripe();
   let session: Stripe.Checkout.Session;
   try {
-    session = await stripe.checkout.sessions.retrieve(sessionId);
+    session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent.latest_charge'] });
   } catch {
     throw new ApiError(404, 'SESSION_NOT_FOUND', 'Checkout session not found');
   }
@@ -401,7 +412,9 @@ export async function getCheckoutSessionStatus(
       appointmentId: appointmentIdRaw,
       paymentIntentId,
       paymentMethod: session.payment_method_types?.[0] ?? null,
-      receiptUrl: null,
+      receiptUrl: typeof session.payment_intent === 'object' && session.payment_intent
+        ? await receiptUrlForPaymentIntent(session.payment_intent)
+        : null,
       stripeSessionId: session.id,
     });
   }
@@ -586,24 +599,26 @@ async function handlePaymentIntentSucceeded(
   const appointmentId = paymentIntent.metadata?.appointmentId ?? null;
   if (!appointmentId) return;
 
-  let receiptUrl: string | null = null;
-  try {
-    if (typeof paymentIntent.latest_charge === 'string') {
-      const charge = await getStripe().charges.retrieve(paymentIntent.latest_charge);
-      receiptUrl = charge.receipt_url ?? null;
-    } else if (paymentIntent.latest_charge && typeof paymentIntent.latest_charge === 'object') {
-      receiptUrl = paymentIntent.latest_charge.receipt_url ?? null;
-    }
-  } catch {
-    receiptUrl = null;
-  }
-
   await settlePaidAppointment({
     appointmentId,
     paymentIntentId: paymentIntent.id,
     paymentMethod: paymentIntent.payment_method_types?.[0] ?? null,
-    receiptUrl,
+    receiptUrl: await receiptUrlForPaymentIntent(paymentIntent),
   });
+}
+
+async function receiptUrlForPaymentIntent(paymentIntent: Stripe.PaymentIntent): Promise<string | null> {
+  try {
+    if (typeof paymentIntent.latest_charge === 'string') {
+      const charge = await getStripe().charges.retrieve(paymentIntent.latest_charge);
+      return charge.receipt_url ?? null;
+    } else if (paymentIntent.latest_charge && typeof paymentIntent.latest_charge === 'object') {
+      return paymentIntent.latest_charge.receipt_url ?? null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<void> {
