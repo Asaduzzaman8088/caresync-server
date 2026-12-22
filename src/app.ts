@@ -41,6 +41,10 @@ export function createApp(prepareRequest?: RequestHandler): Express {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(cookieParser());
 
+  app.get('/', (_req, res) => {
+    res.json({ success: true, data: { name: 'CareSync API', health: '/api/health' } });
+  });
+
   app.use('/api', generalRateLimiter, apiRouter);
 
   app.use(notFoundHandler);
@@ -48,3 +52,5 @@ export function createApp(prepareRequest?: RequestHandler): Express {
 
   return app;
 }
+
+export { default } from './serverless';

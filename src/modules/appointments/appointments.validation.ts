@@ -31,6 +31,13 @@ export const updateAppointmentStatusSchema = z.object({
   cancellationReason: z.string().trim().max(500).optional(),
 });
 
+export const meetingSchema = z.object({
+  meetingUrl: z.string().trim().max(2048).url().refine((value) => {
+    try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; }
+    catch { return false; }
+  }, 'Use a valid HTTPS meeting link'),
+});
+
 export type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>;
 export type AppointmentQuery = z.infer<typeof appointmentQuerySchema>;
 export type CancelAppointmentInput = z.infer<typeof cancelAppointmentSchema>;

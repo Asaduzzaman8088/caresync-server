@@ -10,6 +10,7 @@ import * as controller from './admin.controller';
 import {
   adminDoctorQuerySchema,
   adminUserQuerySchema,
+  updateUserRoleSchema,
   updateUserStatusSchema,
 } from './admin.validation';
 
@@ -28,6 +29,7 @@ adminRouter.patch(
   validateBody(updateUserStatusSchema),
   asyncHandler(controller.updateUserStatus),
 );
+adminRouter.patch('/users/:id/role', validateBody(updateUserRoleSchema), asyncHandler(controller.updateUserRole));
 
 adminRouter.get(
   '/doctors',

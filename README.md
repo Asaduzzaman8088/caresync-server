@@ -1,10 +1,14 @@
-# CareSync API Server
+# CareSync — Next-Gen Telehealth & Specialist Care Booking Platform (Server)
 
 Express + TypeScript + MongoDB backend for **CareSync**, a telehealth appointment booking platform with role-based dashboards, Stripe payments, and a Gemini-powered health assistant.
 
+- [Live application](https://caresync-client-peach.vercel.app)
+- [Live API health](https://caresync-server-delta.vercel.app/api/health)
+- [Client repository](https://github.com/Asaduzzaman8088/caresync-client)
+
 ## Tech Stack
 
-- Node.js 20+, TypeScript, Express 5
+- Node.js 20+, TypeScript, Express 4
 - MongoDB (official `mongodb` driver — no Mongoose)
 - Zod validation, access JWTs, and rotating httpOnly refresh cookies
 - Stripe Checkout (test mode) with verified, idempotent webhooks
@@ -86,7 +90,7 @@ STRIPE_SUCCESS_URL=
 STRIPE_CANCEL_URL=
 
 GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 
 IMGBB_API_KEY=
 
@@ -134,14 +138,14 @@ Auth: send `Authorization: Bearer <accessToken>` for protected routes. Refresh t
 - **Clinics**: `GET /clinics`, `GET /clinics/:id`, `POST /clinics` (Admin), `PATCH /clinics/:id` (Admin), `DELETE /clinics/:id` (Admin)
 - **Doctors**: `GET /doctors` (filters: `department`, `minFee`, `maxFee`, `location`, `search`, `sort`, `page`, `pageSize`), `GET /doctors/featured`, `GET /doctors/:id`, `GET /doctors/me` (Operator), `POST /doctors` (Operator), `PATCH /doctors/me` (Operator), `GET /doctors/pending` (Admin), `PATCH /doctors/:id/verify` (Admin), `PATCH /doctors/:id/status` (Admin), `PATCH /doctors/:id` (Operator owner/Admin)
 - **Slots**: `GET /slots` (`doctorId`, `departmentId`, `date`, `from`, `to`, `mode`, `status`; public sees `Available` only), `POST /slots` (Operator), `PATCH /slots/:id` (Operator owner), `DELETE /slots/:id` (Operator owner)
-- **Appointments**: `POST /appointments` (User), `GET /appointments`, `GET /appointments/my`, `GET /appointments/:id`, `PATCH /appointments/:id/cancel`, `PATCH /appointments/:id/status` (Operator/Admin; transitions: Confirmed → In-Progress → Completed, etc.)
+- **Appointments**: `POST /appointments` (User), `GET /appointments`, `GET /appointments/my`, `GET /appointments/:id`, `PATCH /appointments/:id/cancel`, `PATCH /appointments/:id/status` (Operator/Admin), `PATCH /appointments/:id/meeting` (owning Operator; paid confirmed online consultation link).
 - **Payments**: `POST /payments/create-checkout-session` (User), `POST /payments/webhook` (Stripe signature, raw body), `GET /payments/session/:sessionId`, `GET /payments/history`, `GET /payments/transactions`, `GET /payments/:id`
 - **Prescriptions**: `POST /prescriptions` (Operator), `GET /prescriptions`, `GET /prescriptions/my`, `GET /prescriptions/appointment/:appointmentId`, `GET /prescriptions/:id`, `PATCH /prescriptions/:id`
 - **Reviews**: `GET /reviews`, `GET /reviews/doctor/:doctorId`, `GET /reviews/appointment/:appointmentId`, `POST /reviews` (User, completed appointment only), `PATCH /reviews/:id`, `DELETE /reviews/:id`
 - **Wishlist** (User): `GET /wishlist`, `POST /wishlist/:doctorId`, `DELETE /wishlist/:doctorId`
 - **Analytics**: `GET /analytics/operator` (Operator; aggregation pipeline with `$match`, `$group`, `$project` for earnings, monthly revenue/volume, ratings), `GET /analytics/admin` (Admin; totals, status breakdown, monthly revenue, top doctors, popular departments, recent appointments)
 - **AI Assistant**: `POST /ai/symptom-checker` and `POST /ai/chat` / `POST /ai-assistant/chat` (authenticated, rate-limited; accepts `symptoms`, optional `age`, `gender`, `duration`, `additionalContext`, and follow-up `history[]`)
-- **Admin**: `GET /admin/users`, `PATCH /admin/users/:id/status`, `GET /admin/doctors`, `GET /admin/doctors/pending`, `PATCH /admin/doctors/:id/verify`, `GET /admin/transactions`
+- **Admin**: `GET /admin/users`, `PATCH /admin/users/:id/status`, `PATCH /admin/users/:id/role`, `GET /admin/doctors`, `GET /admin/doctors/pending`, `PATCH /admin/doctors/:id/verify`, `GET /admin/transactions`
 
 Role and ownership checks are enforced server-side on every protected endpoint. Unauthenticated requests return `401`; insufficient role/ownership returns `403`.
 
@@ -153,10 +157,12 @@ Role and ownership checks are enforced server-side on every protected endpoint. 
 
 ```bash
 stripe login
-stripe listen --forward-to localhost:4000/api/payments/webhook
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.expired,payment_intent.succeeded,payment_intent.payment_failed,charge.refunded --forward-to http://localhost:4000/api/payments/webhook
 ```
 
 4. Copy the `whsec_...` signing secret printed by the CLI into `STRIPE_WEBHOOK_SECRET` and restart the server.
+
+For deployment, register the same events on the deployed `/api/payments/webhook` endpoint in Stripe and configure that endpoint's own signing secret in the server deployment environment. Keep the webhook listener running during local testing. The payment success page also verifies the Checkout Session server-side and retrieves its receipt if available.
 
 The webhook route is mounted with `express.raw({ type: 'application/json' })` **before** `express.json()`. Supported events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.refunded`. Processed Stripe event IDs are stored in `stripe_events` to guarantee idempotency.
 
@@ -171,7 +177,7 @@ Never trust the frontend success URL alone; the server confirms payment only fro
 ## Gemini Configuration
 
 1. Create an API key in Google AI Studio and set `GEMINI_API_KEY` (server-side only; never expose to the client).
-2. Optionally set `GEMINI_MODEL` (default `gemini-2.5-flash`).
+2. Optionally set `GEMINI_MODEL` (default `gemini-3.5-flash-lite`).
 3. The assistant returns structured JSON triage with a fixed disclaimer, emergency red-flag guidance, and matched CareSync departments. It never diagnoses or prescribes. AI endpoints are authenticated and rate-limited.
 
 ## ImgBB Configuration
@@ -200,4 +206,4 @@ Demo data is only seeded when `ALLOW_DEMO_SEED=true` (`npm run seed`). Demo acco
 - Doctor 1: `doctor1@caresync.test`
 - Doctor 2: `doctor2@caresync.test`
 
-The Admin account is created separately with `npm run create-admin` using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Do not enable demo seeding in production.
+The live assignment sandbox uses the same demo patient and specialist credentials listed above. The admin email is `admin@caresync.test`; its password is provided privately to evaluators. Create a local Admin with `npm run create-admin` using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Demo seeding is for assessment and test databases only, never a real medical service.

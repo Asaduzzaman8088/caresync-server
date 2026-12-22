@@ -143,6 +143,9 @@ export async function createSlot(user: AuthUser, input: CreateSlotInput): Promis
   if (!clinic || !clinic.isActive) {
     throw new ApiError(400, 'CLINIC_NOT_FOUND', 'Clinic not found or inactive');
   }
+  if (!doctor.clinicIds.some((id) => id.equals(clinic._id))) {
+    throw new ApiError(403, 'CLINIC_NOT_AFFILIATED', 'Choose a clinic affiliated with your specialist profile');
+  }
 
   const startAt = combineDateTime(input.date, input.startTime);
   const endAt = combineDateTime(input.date, input.endTime);
@@ -210,6 +213,9 @@ export async function updateSlot(
     if (!clinic || !clinic.isActive) {
       throw new ApiError(400, 'CLINIC_NOT_FOUND', 'Clinic not found or inactive');
     }
+    if (!doctor.clinicIds.some((id) => id.equals(clinic!._id))) {
+      throw new ApiError(403, 'CLINIC_NOT_AFFILIATED', 'Choose a clinic affiliated with your specialist profile');
+    }
     update.clinicId = clinic._id!;
   }
 
@@ -236,7 +242,8 @@ export async function updateSlot(
   if (input.consultationFee !== undefined) update.consultationFee = input.consultationFee;
   if (input.consultationMode !== undefined) update.consultationMode = input.consultationMode;
 
-  await slots().updateOne({ _id: existing._id }, { $set: update });
+  const modified = await slots().updateOne({ _id: existing._id, status: 'Available', updatedAt: existing.updatedAt }, { $set: update });
+  if (!modified.matchedCount) throw new ApiError(409, 'SLOT_NOT_EDITABLE', 'The slot changed or was reserved. Refresh and try again.');
 
   const resolvedClinic =
     clinic ??
@@ -257,7 +264,8 @@ export async function deleteSlot(user: AuthUser, slotId: string): Promise<void> 
     );
   }
 
-  await slots().deleteOne({ _id: existing._id });
+  const deleted = await slots().deleteOne({ _id: existing._id, status: 'Available' });
+  if (!deleted.deletedCount) throw new ApiError(409, 'SLOT_NOT_DELETABLE', 'The slot is no longer available');
 }
 
 export async function listSlots(
@@ -285,6 +293,10 @@ export async function listSlots(
     filter.doctorId = doctor._id;
   } else if (query.doctorId) {
     filter.doctorId = new ObjectId(query.doctorId);
+  }
+  if (!isOperatorOrAdmin) {
+    const visibleDoctors = await doctors().find({ isVerified: true, isActive: true, ...(query.doctorId ? { _id: new ObjectId(query.doctorId) } : {}) }, { projection: { _id: 1 } }).toArray();
+    filter.doctorId = { $in: visibleDoctors.map((doctor) => doctor._id) };
   }
 
   if (query.clinicId) {

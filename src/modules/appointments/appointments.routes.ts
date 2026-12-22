@@ -8,6 +8,7 @@ import {
   appointmentQuerySchema,
   cancelAppointmentSchema,
   createAppointmentSchema,
+  meetingSchema,
   updateAppointmentStatusSchema,
 } from './appointments.validation';
 
@@ -42,4 +43,5 @@ appointmentsRouter.patch(
   validateBody(updateAppointmentStatusSchema),
   asyncHandler(controller.updateStatus),
 );
+appointmentsRouter.patch('/:id/meeting', authorize('Operator'), validateBody(meetingSchema), asyncHandler(controller.updateMeeting));
 appointmentsRouter.get('/:id', asyncHandler(controller.get));

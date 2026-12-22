@@ -36,3 +36,8 @@ export async function updateStatus(req: Request, res: Response): Promise<void> {
   );
   sendSuccess(res, { appointment });
 }
+
+export async function updateMeeting(req: Request, res: Response): Promise<void> {
+  const appointment = await service.updateMeeting(req.user!, req.params.id!, req.body.meetingUrl);
+  sendSuccess(res, { appointment });
+}

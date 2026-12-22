@@ -92,7 +92,7 @@ async function issueTokens(user: UserDoc): Promise<{ accessToken: string; refres
   return { accessToken, refreshToken: refresh.token };
 }
 
-async function createOperatorProfile(user: UserDoc): Promise<void> {
+export async function createOperatorProfile(user: UserDoc): Promise<void> {
   const now = new Date();
   const doctor: DoctorDoc = {
     userId: user._id!,
@@ -117,7 +117,7 @@ async function createOperatorProfile(user: UserDoc): Promise<void> {
     createdAt: now,
     updatedAt: now,
   };
-  await doctors().insertOne(doctor);
+  await doctors().updateOne({ userId: user._id! }, { $setOnInsert: doctor }, { upsert: true });
 }
 
 export async function register(input: RegisterInput): Promise<AuthResult> {

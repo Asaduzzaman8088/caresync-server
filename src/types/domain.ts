@@ -62,6 +62,7 @@ export interface DoctorDoc {
   rejectionReason: string | null;
   isVerified: boolean;
   isActive: boolean;
+  adminSuspended?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -122,6 +123,7 @@ export interface AppointmentDoc {
   endTime: string;
   consultationFee: number;
   consultationMode: ConsultationMode;
+  meetingUrl?: string | null;
   symptoms: string;
   medicalHistory: string | null;
   status: AppointmentStatus;

@@ -12,6 +12,10 @@ export const updateUserStatusSchema = z.object({
   isActive: z.boolean(),
 });
 
+export const updateUserRoleSchema = z.object({
+  role: z.enum(['Admin', 'Operator', 'User']),
+});
+
 export const adminDoctorQuerySchema = z.object({
   verificationStatus: z.enum(['Pending', 'Approved', 'Rejected']).optional(),
   isActive: z.enum(['true', 'false']).optional(),

@@ -29,6 +29,9 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     if (!user || !user.isActive) {
       throw new ApiError(401, 'UNAUTHORIZED', 'User no longer exists or is inactive');
     }
+    if (payload.role !== user.role) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Your account role changed. Sign in again.');
+    }
 
     req.user = {
       id: user._id!.toHexString(),

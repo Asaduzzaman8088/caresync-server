@@ -3,15 +3,17 @@ import { getCollection } from '../../config/db';
 import { COLLECTIONS } from '../../config/indexes';
 import type {
   AuthUser,
+  AppointmentDoc,
   ClinicDoc,
   DepartmentDoc,
   DoctorDoc,
   RefreshTokenDoc,
+  Role,
   UserDoc,
 } from '../../types/domain';
 import { ApiError } from '../../utils/ApiError';
 import { buildPaginationMeta, escapeRegex } from '../../utils/helpers';
-import { toPublicUser, type PublicUser } from '../auth/auth.service';
+import { createOperatorProfile, toPublicUser, type PublicUser } from '../auth/auth.service';
 import {
   toClinicSummary,
   toDepartmentSummary,
@@ -118,9 +120,41 @@ export async function setUserStatus(
       { userId: target._id!, revokedAt: null },
       { $set: { revokedAt: now } },
     );
+    if (target.role === 'Operator') {
+      await doctors().updateOne({ userId: target._id! }, { $set: { isActive: false, adminSuspended: true, updatedAt: now } });
+    }
   }
 
   return toPublicUser({ ...target, isActive, updatedAt: now });
+}
+
+export async function setUserRole(actor: AuthUser, userId: string, role: Role): Promise<PublicUser> {
+  if (!ObjectId.isValid(userId)) throw new ApiError(400, 'INVALID_ID', 'Invalid user id');
+  const target = await users().findOne({ _id: new ObjectId(userId) });
+  if (!target) throw new ApiError(404, 'USER_NOT_FOUND', 'User not found');
+  if (target.role === role) return toPublicUser(target);
+  if (actor.id === userId) throw new ApiError(400, 'CANNOT_CHANGE_SELF', 'You cannot change your own role');
+  if (target.role === 'Admin' && target.isActive && await users().countDocuments({ role: 'Admin', isActive: true }) <= 1) {
+    throw new ApiError(400, 'LAST_ADMIN', 'At least one active admin account must remain');
+  }
+  const doctor = await doctors().findOne({ userId: target._id });
+  if (target.role === 'Operator' && doctor) {
+    const activeAppointment = await getCollection<AppointmentDoc>(COLLECTIONS.appointments).findOne({
+      doctorId: doctor._id, status: { $in: ['Pending', 'Confirmed', 'In-Progress'] },
+    });
+    if (activeAppointment) throw new ApiError(409, 'ACTIVE_APPOINTMENTS', 'Resolve the specialist’s active appointments before changing their role');
+  }
+  const now = new Date();
+  if (role === 'Operator') {
+    await createOperatorProfile(target);
+    await doctors().updateOne({ userId: target._id }, { $set: { isActive: target.isActive, adminSuspended: !target.isActive, isVerified: false, verificationStatus: 'Pending', updatedAt: now } });
+  } else if (target.role === 'Operator' && doctor) {
+    await doctors().updateOne({ _id: doctor._id }, { $set: { isActive: false, adminSuspended: true, isVerified: false, verificationStatus: 'Pending', updatedAt: now } });
+  }
+  const updated = await users().findOneAndUpdate({ _id: target._id, role: target.role }, { $set: { role, updatedAt: now } }, { returnDocument: 'after' });
+  if (!updated) throw new ApiError(409, 'ROLE_CHANGED', 'The user role changed concurrently. Refresh and try again.');
+  await refreshTokens().updateMany({ userId: updated._id, revokedAt: null }, { $set: { revokedAt: now } });
+  return toPublicUser(updated);
 }
 
 export async function listAllDoctors(

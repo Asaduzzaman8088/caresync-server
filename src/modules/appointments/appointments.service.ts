@@ -31,6 +31,7 @@ import type {
 export interface AppointmentDoctorSummary {
   id: string;
   fullName: string;
+  licenseNumber: string | null;
   specialization: string;
   image: string | null;
   location: string | null;
@@ -61,6 +62,7 @@ export interface AppointmentView {
   endTime: string;
   consultationFee: number;
   consultationMode: AppointmentDoc['consultationMode'];
+  meetingUrl: string | null;
   symptoms: string;
   medicalHistory: string | null;
   status: AppointmentStatus;
@@ -202,6 +204,7 @@ function toAppointmentView(
     endTime: doc.endTime,
     consultationFee: doc.consultationFee,
     consultationMode: doc.consultationMode,
+    meetingUrl: doc.paymentStatus === 'Paid' && ['Confirmed', 'In-Progress'].includes(doc.status) ? doc.meetingUrl ?? null : null,
     symptoms: doc.symptoms,
     medicalHistory: doc.medicalHistory,
     status: doc.status,
@@ -214,6 +217,7 @@ function toAppointmentView(
       ? {
           id: doctor._id!.toHexString(),
           fullName: doctor.fullName,
+          licenseNumber: doctor.licenseNumber,
           specialization: doctor.specialization,
           image: doctorUser?.image ?? null,
           location: doctor.location,
@@ -251,6 +255,17 @@ async function findAppointmentOrThrow(id: string): Promise<AppointmentDoc> {
     throw new ApiError(404, 'APPOINTMENT_NOT_FOUND', 'Appointment not found');
   }
   return appointment;
+}
+
+export async function updateMeeting(user: AuthUser, id: string, meetingUrl: string): Promise<AppointmentView> {
+  const appointment = await findAppointmentOrThrow(id);
+  const doctor = await doctors().findOne({ userId: new ObjectId(user.id), _id: appointment.doctorId });
+  if (!doctor) throw new ApiError(403, 'FORBIDDEN', 'You can only manage meetings for your own consultations');
+  const updated = await appointments().findOneAndUpdate({
+    _id: appointment._id, consultationMode: 'Online', paymentStatus: 'Paid', status: { $in: ['Confirmed', 'In-Progress'] },
+  }, { $set: { meetingUrl, updatedAt: new Date() } }, { returnDocument: 'after' });
+  if (!updated) throw new ApiError(409, 'MEETING_UNAVAILABLE', 'Meeting links are available for paid, confirmed online consultations');
+  return serializeOne(updated);
 }
 
 async function assertCanAccess(
@@ -294,6 +309,8 @@ export async function createAppointment(
   if (!doctor || !doctor.isActive || doctor.verificationStatus !== 'Approved') {
     throw new ApiError(400, 'DOCTOR_UNAVAILABLE', 'This doctor is not available for booking');
   }
+  const doctorUser = await users().findOne({ _id: doctor.userId, role: 'Operator', isActive: true });
+  if (!doctorUser) throw new ApiError(400, 'DOCTOR_UNAVAILABLE', 'This doctor is not available for booking');
   const clinic = await clinics().findOne({ _id: slot.clinicId });
   if (!clinic || !clinic.isActive) {
     throw new ApiError(400, 'CLINIC_UNAVAILABLE', 'This clinic is not available');
@@ -317,6 +334,18 @@ export async function createAppointment(
       );
     }
   }
+  const dayStart = new Date(slot.startAt);
+  dayStart.setUTCHours(0, 0, 0, 0);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
+  const collision = await appointments().findOne({
+    doctorId: slot.doctorId,
+    appointmentDate: { $gte: dayStart, $lt: dayEnd },
+    status: { $in: ['Confirmed', 'In-Progress'] },
+    startTime: { $lt: slot.endTime },
+    endTime: { $gt: slot.startTime },
+  });
+  if (collision) throw new ApiError(409, 'SLOT_UNAVAILABLE', 'This specialist already has a consultation during this time');
 
   const appointmentId = new ObjectId();
   const transactionId = new ObjectId();

@@ -282,6 +282,7 @@ function licenseChanged(existing: DoctorDoc, input: UpdateDoctorProfileInput): b
 async function applyUpdate(
   existing: DoctorDoc,
   input: UpdateDoctorProfileInput,
+  byAdmin = false,
 ): Promise<PrivateDoctorWithRelations> {
   const update: Partial<DoctorDoc> = { updatedAt: new Date() };
 
@@ -297,7 +298,13 @@ async function applyUpdate(
   if (input.consultationFee !== undefined) update.consultationFee = input.consultationFee;
   if (input.location !== undefined) update.location = input.location?.trim() || null;
   if (input.languages !== undefined) update.languages = input.languages;
-  if (input.isActive !== undefined) update.isActive = input.isActive;
+  if (input.isActive !== undefined) {
+    if (!byAdmin && existing.adminSuspended && input.isActive) {
+      throw new ApiError(403, 'DOCTOR_SUSPENDED', 'Only an administrator can reactivate your suspended listing');
+    }
+    update.isActive = input.isActive;
+    if (byAdmin) update.adminSuspended = !input.isActive;
+  }
 
   if (input.departmentId !== undefined) {
     update.departmentId = input.departmentId ? await resolveDepartment(input.departmentId) : null;
@@ -380,7 +387,7 @@ export async function updateDoctorByAdmin(
   input: UpdateDoctorProfileInput,
 ): Promise<PrivateDoctorWithRelations> {
   const existing = await findDoctorById(doctorId);
-  return applyUpdate(existing, input);
+  return applyUpdate(existing, input, true);
 }
 
 export async function listPendingDoctors(): Promise<PendingDoctorView[]> {
@@ -415,12 +422,19 @@ export async function verifyDoctor(
   input: VerifyDoctorInput,
 ): Promise<PrivateDoctorWithRelations> {
   const existing = await findDoctorById(doctorId);
+  if (input.status === 'Approved') {
+    const operator = await users().findOne({ _id: existing.userId, role: 'Operator', isActive: true });
+    if (!operator) throw new ApiError(409, 'OPERATOR_UNAVAILABLE', 'The specialist account must be active');
+    if (!existing.licenseNumber || !existing.licenseDocument || !existing.departmentId || !existing.clinicIds.length) {
+      throw new ApiError(400, 'VERIFICATION_INCOMPLETE', 'Review the license number, license document, department and clinic affiliation before approving');
+    }
+  }
   const update: Partial<DoctorDoc> = {
     verificationStatus: input.status,
     isVerified: input.status === 'Approved',
     rejectionReason: input.status === 'Rejected' ? input.reason ?? null : null,
     updatedAt: new Date(),
-    ...(input.status === 'Approved' ? { isActive: true } : {}),
+    ...(input.status === 'Approved' ? { isActive: true, adminSuspended: false } : {}),
   };
   await doctors().updateOne({ _id: existing._id }, { $set: update });
   return privateWithRelations({ ...existing, ...update });
@@ -431,7 +445,10 @@ export async function setDoctorActive(
   isActive: boolean,
 ): Promise<PrivateDoctorWithRelations> {
   const existing = await findDoctorById(doctorId);
-  const update: Partial<DoctorDoc> = { isActive, updatedAt: new Date() };
+  if (isActive && !await users().findOne({ _id: existing.userId, role: 'Operator', isActive: true })) {
+    throw new ApiError(409, 'OPERATOR_UNAVAILABLE', 'Reactivate the specialist account before enabling their listing');
+  }
+  const update: Partial<DoctorDoc> = { isActive, adminSuspended: !isActive, updatedAt: new Date() };
   await doctors().updateOne({ _id: existing._id }, { $set: update });
   return privateWithRelations({ ...existing, ...update });
 }

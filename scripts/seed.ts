@@ -81,31 +81,31 @@ const DEPARTMENTS: Array<{
 
 const CLINICS: Array<Omit<ClinicDoc, '_id' | 'createdAt' | 'updatedAt'>> = [
   {
-    name: 'CareSync Medical Center',
+    name: 'CareSync Medical Center (Demo)',
     address: '12 Health Avenue, New York, NY 10001',
     location: 'New York, NY',
     phone: '+1-555-0101',
-    description: 'Flagship multi-specialty clinic with in-person and telehealth services.',
+    description: 'Illustrative multi-specialty clinic for assignment testing; not an operating medical facility.',
     image: null,
     coordinates: { type: 'Point', coordinates: [-74.006, 40.7128] },
     isActive: true,
   },
   {
-    name: 'CareSync Riverside Clinic',
+    name: 'CareSync Riverside Clinic (Demo)',
     address: '48 River Road, Austin, TX 78701',
     location: 'Austin, TX',
     phone: '+1-555-0102',
-    description: 'Community clinic focused on family medicine and preventive care.',
+    description: 'Illustrative family medicine clinic for assignment testing; not an operating medical facility.',
     image: null,
     coordinates: { type: 'Point', coordinates: [-97.7431, 30.2672] },
     isActive: true,
   },
   {
-    name: 'CareSync Wellness Hub',
+    name: 'CareSync Wellness Hub (Demo)',
     address: '220 Market Street, San Francisco, CA 94105',
     location: 'San Francisco, CA',
     phone: '+1-555-0103',
-    description: 'Modern wellness center offering specialist consultations.',
+    description: 'Illustrative specialist care center for assignment testing; not an operating medical facility.',
     image: null,
     coordinates: { type: 'Point', coordinates: [-122.4194, 37.7749] },
     isActive: true,
@@ -240,6 +240,10 @@ async function seedDemoData(): Promise<void> {
       languages: ['English', 'Spanish'],
       clinicIndex: 1,
     },
+    { name: 'Dr. Nadia Ahmed', email: 'doctor3@caresync.test', specialization: 'Neurologist', departmentSlug: 'neurology', licenseNumber: 'DEMO-MED-0003', experience: 9, fee: 9000, bio: 'Focuses on headache assessment and neurological follow-up.', languages: ['English', 'Bengali'], clinicIndex: 0 },
+    { name: 'Dr. Priya Sen', email: 'doctor4@caresync.test', specialization: 'Pediatrician', departmentSlug: 'pediatrics', licenseNumber: 'DEMO-MED-0004', experience: 7, fee: 6500, bio: 'Focuses on child development and preventive pediatric consultations.', languages: ['English'], clinicIndex: 1 },
+    { name: 'Dr. Alex Morgan', email: 'doctor5@caresync.test', specialization: 'Dermatologist', departmentSlug: 'dermatology', licenseNumber: 'DEMO-MED-0005', experience: 11, fee: 7500, bio: 'Focuses on skin, hair and routine dermatology follow-up.', languages: ['English'], clinicIndex: 2 },
+    { name: 'Dr. Samir Khan', email: 'doctor6@caresync.test', specialization: 'Orthopedic Specialist', departmentSlug: 'orthopedics', licenseNumber: 'DEMO-MED-0006', experience: 10, fee: 10000, bio: 'Focuses on musculoskeletal assessment and rehabilitation referrals.', languages: ['English', 'Bengali'], clinicIndex: 2 },
   ];
 
   const now = new Date();
@@ -247,7 +251,7 @@ async function seedDemoData(): Promise<void> {
 
   for (const demo of demoDoctors) {
     const user = await upsertDemoUser({
-      name: demo.name,
+      name: `${demo.name} (Demo)`,
       email: demo.email,
       role: 'Operator',
     });
@@ -257,14 +261,14 @@ async function seedDemoData(): Promise<void> {
       const clinic = clinicDocs[demo.clinicIndex % clinicDocs.length]!;
       const doc: DoctorDoc = {
         userId: user._id!,
-        fullName: demo.name,
+        fullName: `${demo.name} (Demo)`,
         departmentId: department._id!,
         specialization: demo.specialization,
         qualifications: ['MBBS', 'MD'],
         experience: demo.experience,
         licenseNumber: demo.licenseNumber,
         licenseDocument: null,
-        bio: demo.bio,
+        bio: `Fictional specialist profile for assignment testing. ${demo.bio}`,
         consultationFee: demo.fee,
         clinicIds: [clinic._id!],
         location: clinic.location,

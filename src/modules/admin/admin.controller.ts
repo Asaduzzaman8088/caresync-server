@@ -21,6 +21,11 @@ export async function updateUserStatus(req: Request, res: Response): Promise<voi
   sendSuccess(res, { user });
 }
 
+export async function updateUserRole(req: Request, res: Response): Promise<void> {
+  const user = await service.setUserRole(req.user!, req.params.id!, req.body.role);
+  sendSuccess(res, { user });
+}
+
 export async function listDoctors(req: Request, res: Response): Promise<void> {
   const query = req.query as unknown as AdminDoctorQuery;
   const result = await service.listAllDoctors(query);

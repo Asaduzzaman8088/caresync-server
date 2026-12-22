@@ -28,6 +28,40 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('allows only admins to change roles and prepares an unverified specialist profile', async () => {
+  const app = createApp();
+  const admin = await createAdmin(app);
+  const patient = await registerUser(app);
+  const endpoint = `/api/admin/users/${patient.id}/role`;
+  await request(app).patch(endpoint).set(authHeader(patient)).send({ role: 'Admin' }).expect(403);
+  const changed = await request(app).patch(endpoint).set(authHeader(admin)).send({ role: 'Operator' }).expect(200);
+  expect(changed.body.data.user.role).toBe('Operator');
+  await request(app).get('/api/auth/me').set(authHeader(patient)).expect(401);
+  const login = await request(app).post('/api/auth/login').send({ email: patient.email, password: 'Password@123' }).expect(200);
+  const { body } = await request(app).get('/api/auth/me').set(authHeader({ accessToken: login.body.data.accessToken })).expect(200);
+  expect(body.data.doctor).toMatchObject({ isVerified: false, verificationStatus: 'Pending' });
+  await request(app).patch(`/api/admin/users/${admin.id}/role`).set(authHeader(admin)).send({ role: 'User' }).expect(400);
+});
+
+it('shares an online appointment meeting link only with its authorized participants', async () => {
+  const app = createApp();
+  const admin = await createAdmin(app);
+  const catalog = await seedCatalog(app, admin);
+  const doctor = await createApprovedDoctor(app, admin, catalog);
+  const patient = await registerUser(app);
+  const unrelated = await registerUser(app);
+  const slot = await createSlot(app, doctor, catalog, { consultationMode: 'Online' });
+  const booking = await request(app).post('/api/appointments').set(authHeader(patient)).send({ slotId: slot.id, symptoms: 'Synthetic consultation example.' }).expect(201);
+  const path = `/api/appointments/${booking.body.data.appointment.id}`;
+  const meetingUrl = 'https://meet.example.test/consultation';
+  await request(app).patch(`${path}/meeting`).set(authHeader(patient)).send({ meetingUrl }).expect(403);
+  await request(app).patch(`${path}/meeting`).set(authHeader(doctor.user)).send({ meetingUrl: 'http://meet.example.test' }).expect(400);
+  await request(app).patch(`${path}/meeting`).set(authHeader(doctor.user)).send({ meetingUrl }).expect(200);
+  const view = await request(app).get(path).set(authHeader(patient)).expect(200);
+  expect(view.body.data.appointment.meetingUrl).toBe(meetingUrl);
+  await request(app).get(path).set(authHeader(unrelated)).expect(403);
+});
+
 it('returns an API error on database startup failure and recovers on the next invocation', async () => {
   vi.spyOn(db, 'connectDb').mockRejectedValueOnce(new Error('temporary database failure'));
   const origin = 'http://localhost:3000';

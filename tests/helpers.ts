@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb';
 import { getCollection } from '../src/config/db';
 import { COLLECTIONS } from '../src/config/indexes';
 import type { DepartmentDoc, DoctorDoc, UserDoc } from '../src/types/domain';
+import { signAccessToken } from '../src/utils/jwt';
 
 export type TestAgent = ReturnType<typeof request.agent>;
 
@@ -74,7 +75,7 @@ export async function promoteToAdmin(user: TestUser): Promise<TestUser> {
     { _id: new ObjectId(user.id) },
     { $set: { role: 'Admin', updatedAt: new Date() } },
   );
-  return user;
+  return { ...user, accessToken: signAccessToken({ id: user.id, role: 'Admin' }) };
 }
 
 export async function createAdmin(app: Express): Promise<TestUser> {
@@ -155,6 +156,8 @@ export async function createApprovedDoctor(
       departmentId: catalog.departmentId,
       specialization: 'Cardiologist',
       qualifications: ['MBBS', 'MD'],
+      licenseNumber: `TEST-${user.id}`,
+      licenseDocument: 'https://example.test/license.pdf',
       experience: 10,
       consultationFee: options.consultationFee ?? 5000,
       clinicIds: [catalog.clinicId],
@@ -204,6 +207,7 @@ export async function createSlot(
     endTime?: string;
     consultationFee?: number;
     clinicId?: string;
+    consultationMode?: 'Online' | 'In-Person';
   } = {},
 ): Promise<{ id: string; [key: string]: unknown }> {
   const startTime = options.startTime ?? '10:00';
@@ -216,7 +220,7 @@ export async function createSlot(
       startTime,
       endTime: options.endTime ?? endTimeFor(startTime),
       consultationFee: options.consultationFee ?? 0,
-      consultationMode: 'In-Person',
+      consultationMode: options.consultationMode ?? 'In-Person',
     });
   if (response.status !== 201) {
     throw new Error(
