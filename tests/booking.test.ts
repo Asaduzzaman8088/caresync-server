@@ -35,6 +35,11 @@ describe('Doctors, slots, and appointments', () => {
     expect(publicList.body.data.doctors[0]).not.toHaveProperty('licenseNumber');
     expect(publicList.body.data.doctors[0].isVerified).toBe(true);
 
+    const byCity = await request(app).get('/api/doctors?search=Test%20City&minFee=4000&maxFee=5000&pageSize=1').expect(200);
+    expect(byCity.body.data.pagination.total).toBe(1);
+    const byDepartment = await request(app).get('/api/doctors?search=Cardiology&department=cardiology').expect(200);
+    expect(byDepartment.body.data.doctors[0].id).toBe(doctor.doctorId);
+
     const detail = await request(app).get(`/api/doctors/${doctor.doctorId}`);
     expect(detail.status).toBe(200);
     expect(detail.body.data.doctor.department.slug).toBe('cardiology');

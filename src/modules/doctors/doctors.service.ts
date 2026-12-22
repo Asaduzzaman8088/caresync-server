@@ -210,7 +210,14 @@ export async function listDoctors(query: DoctorQuery): Promise<DoctorListResult>
 
   if (query.search) {
     const regex = new RegExp(escapeRegex(query.search), 'i');
-    filter.$or = [{ fullName: regex }, { specialization: regex }];
+    const matchingDepartments = await departments().find({ isActive: true, $or: [{ name: regex }, { slug: regex }, { description: regex }] }, { projection: { _id: 1 } }).toArray();
+    filter.$or = [
+      { fullName: regex },
+      { specialization: regex },
+      { location: regex },
+      { bio: regex },
+      { departmentId: { $in: matchingDepartments.map((department) => department._id) } },
+    ];
   }
 
   const skip = (query.page - 1) * query.pageSize;
